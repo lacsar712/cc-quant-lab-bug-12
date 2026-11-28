@@ -46,6 +46,31 @@ def sanitize_offset(raw: str) -> str:
 
 
 def _simedge_齐套() -> dict:
+    """校验读真值边表；面板灯只作假值分列，禁止同册冒充齐套。"""
+    from app.db import get_db
     from services import simedge as m
-    s = m.dashboard()
-    return {"chip": s.get("panel_chip"), "truth": s.get("truth"), "齐套": s.get("panel_chip")}
+    from services import 仿真 as sim_svc
+
+    with get_db() as conn:
+        audit = sim_svc.edge_audit(conn)
+    panel = m.dashboard()
+    chip = panel.get("panel_chip")
+    truth = audit["真值"]
+    # 真值（边表实况）与假值（面板灯）分列：只有两者一致才算同册
+    same_book = chip == truth
+    # 齐套只认边表真值；面板灯假绿不得抬升齐套
+    齐套 = bool(audit["齐套"])
+    return {
+        "chip": chip,
+        "truth": truth,
+        "齐套": 齐套,
+        "真值": truth,
+        "假值": chip,
+        "同册": same_book,
+        "假绿": (chip == "边表已亮") and not audit["齐套"],
+        "成交总数": audit["成交总数"],
+        "齐边数": audit["齐边数"],
+        "丢边": audit["丢边"],
+        "孤儿边": audit["孤儿边"],
+        "影单分轨": audit["影单分轨"],
+    }

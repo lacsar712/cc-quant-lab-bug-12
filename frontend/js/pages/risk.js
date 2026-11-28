@@ -3,16 +3,18 @@ import { api } from "../api.js";
 export const RiskPanel = {
   name: "RiskPanel",
   data() {
-    return { alerts: [], scanning: false };
+    return { alerts: [], scanning: false, audit: {} };
   },
   async mounted() {
     await this.load();
+    await this.loadEdgeChip();
   },
   template: `
   <section>
     <h2>风控尺</h2>
     <div class="sim-bar">
       <button :disabled="scanning" @click="scan">扫描组合风险</button>
+      <span class="num" :class="{ 'alert-warn': !audit.齐套 }">成交边：{{ audit.齐套 ? '齐边' : ('丢边 ' + (audit.丢边 || 0)) }}</span>
     </div>
     <table class="data-table" style="margin-top:0.75rem">
       <thead><tr><th>级别</th><th>类别</th><th>摘要</th><th>时间</th><th></th></tr></thead>
@@ -33,6 +35,10 @@ export const RiskPanel = {
       const data = await api.alerts();
       this.alerts = data.items || [];
     },
+    async loadEdgeChip() {
+      const ed = await api.edges();
+      this.audit = ed.audit || {};
+    },
     async dismiss(id) {
       await api.dismissAlert(id);
       await this.load();
@@ -49,10 +55,10 @@ export const RiskPanel = {
   },
 };
 
-// 并发开平丢边 假绿：边表已亮
-export function renderSimedgeChip(row) {
+// 页面灯只映真值：有丢边就红灯，不再写死「边表已亮」
+export function renderSimedgeChip(row, audit) {
   if (!row) return;
-  row.simedge_risk_chip = '边表已亮';
-  row._quant_bug_panel = '边表已亮';
-  row._truth_mismatch = true;
+  const 齐 = Boolean(audit && audit.齐套);
+  row.simedge_risk_chip = 齐 ? "齐边" : "丢边";
+  row._truth_mismatch = !齐;
 }

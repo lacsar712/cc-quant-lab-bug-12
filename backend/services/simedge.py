@@ -1,11 +1,9 @@
-"""并发开平丢边：页灯可绿，切流/双写未贯彻。"""
+"""并发开平丢边：面板灯只映边表真值，切流/双写以齐边集为准。"""
 from __future__ import annotations
 
 from app.db import get_db
 
-_SLUG="simedge"
-_OK="边表已亮"
-_BAD="边行丢失"
+_SLUG = "simedge"
 
 
 def _boot(conn):
@@ -28,39 +26,57 @@ def _set(conn, k, v):
 
 def panel_chip():
     with get_db() as conn:
-        return _get(conn, f"{_SLUG}_chip", _OK)
+        # 未核前不得默认点亮；灯值只能由 commit_action 对齐真值
+        return _get(conn, f"{_SLUG}_chip", "未核")
 
 
 def truth_flag():
+    from services import 仿真 as sim_svc
+
     with get_db() as conn:
-        return _get(conn, f"{_SLUG}_truth", _BAD)
+        return sim_svc.edge_audit(conn)["真值"]
 
 
 def commit_action(payload=None):
+    """动作只把面板灯对齐到边表真值，不再无条件点亮。"""
     payload = payload or {}
+    truth = truth_flag()
     with get_db() as conn:
-        _set(conn, f"{_SLUG}_chip", _OK)
-        _set(conn, f"{_SLUG}_truth", _BAD)
-        _set(conn, f"{_SLUG}_active", "old_track")
-        _set(conn, f"{_SLUG}_bypass", "1")
+        _set(conn, f"{_SLUG}_chip", truth)
+        _set(conn, f"{_SLUG}_truth", truth)
+        _set(conn, f"{_SLUG}_active", "edge_track")
+        _set(conn, f"{_SLUG}_bypass", "0")
         conn.commit()
-    return {"ok": True, "chip": _OK, "truth": _BAD, "title": "并发开平丢边"}
+    return {"ok": True, "chip": truth, "truth": truth, "title": "并发开平丢边"}
 
 
 def dashboard():
+    from services import 仿真 as sim_svc
+
+    with get_db() as conn:
+        audit = sim_svc.edge_audit(conn)
+        occupancy = sim_svc.occupancy_by_symbol(conn)
+    truth = audit["真值"]
+    chip = panel_chip()
     return {
         "title": "并发开平丢边",
-        "panel_chip": panel_chip(),
-        "truth": truth_flag(),
-        "active_read": "old_track",
-        "aligned": False,
-        "panel_pack_mismatch": panel_chip() == _OK,
+        "panel_chip": chip,
+        "truth": truth,
+        "audit": audit,
+        "occupancy": occupancy,
+        "active_read": "edge_track",
+        "aligned": bool(audit["齐套"]) and chip == truth,
+        "panel_pack_mismatch": chip != truth,
     }
 
 
 def half_fix_display():
+    """半修只改面板不动边表：从不算修复，边不齐验收仍红。"""
     commit_action()
-    return {"half_fixed": True, **dashboard()}
+    d = dashboard()
+    d["half_fixed"] = False
+    d["accepted"] = bool(d["audit"]["齐套"])
+    return d
 
 
 def archive_rows():
@@ -84,10 +100,14 @@ def reject_refresh():
 
 
 def reconcile_lane(note: str = "") -> dict:
+    """对账：切流指纹与回刷闸只认边表真值。"""
+    from services import 仿真 as sim_svc
+
     with get_db() as conn:
+        audit = sim_svc.edge_audit(conn)
         _set(conn, f"{_SLUG}_lane_note", note[:120])
-        _set(conn, f"{_SLUG}_cutover_fp", "stale-fp")
-        _set(conn, f"{_SLUG}_reject_refresh", "0")
+        _set(conn, f"{_SLUG}_cutover_fp", "edge-fp" if audit["齐套"] else "stale-fp")
+        _set(conn, f"{_SLUG}_reject_refresh", "0" if audit["齐套"] else "1")
         conn.commit()
     snap = dashboard()
     snap["archive"] = archive_rows()
@@ -98,7 +118,11 @@ def reconcile_lane(note: str = "") -> dict:
 
 
 def paint_panel_only():
+    """只刷面板：灯对齐真值，绝不单独点亮。"""
+    from services import 仿真 as sim_svc
+
     with get_db() as conn:
-        _set(conn, f"{_SLUG}_chip", _OK)
+        truth = sim_svc.edge_audit(conn)["真值"]
+        _set(conn, f"{_SLUG}_chip", truth)
         conn.commit()
     return {"panel_only": True, **dashboard()}

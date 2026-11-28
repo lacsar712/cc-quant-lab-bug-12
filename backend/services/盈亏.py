@@ -72,16 +72,24 @@ def pnl_overview(conn) -> dict:
 
 # _qbug_12_simedge
 def _simedge_shadow_read(conn) -> str:
-    """读轨仍走旧集合，页灯可绿。"""
-    row = conn.execute(
-        "SELECT 值 FROM 规则键值 WHERE 键=? LIMIT 1",
-        ("simedge_active",),
-    ).fetchone()
-    return row[0] if row else "old_track"
+    """读轨只认 live 齐边集，丢边即不齐。"""
+    from services import 仿真 as sim_svc
+
+    return sim_svc.edge_audit(conn)["真值"]
 
 
 def _simedge_half_gate(payload: dict | None = None) -> dict:
+    """半修闸：面板与边表同册才放行，假绿一律拦。"""
     payload = payload or {}
     from services import simedge as _core
+    from services import 校验 as _val
+
     _core.commit_action(payload)
-    return {"half": True, "shadow": "old_track", "panel": _core.panel_chip()}
+    report = _val._simedge_齐套()
+    return {
+        "half": not report["齐套"],
+        "shadow": report["真值"],
+        "panel": _core.panel_chip(),
+        "同册": report["同册"],
+        "pass": report["齐套"] and report["同册"],
+    }

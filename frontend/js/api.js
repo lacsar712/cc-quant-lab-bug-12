@@ -71,6 +71,36 @@ export const api = {
   async trades() {
     return parseJson(await fetch("/api/sim/trades"));
   },
+  async edges() {
+    return parseJson(await fetch("/api/sim/edges"));
+  },
+  async edgeAudit() {
+    return parseJson(await fetch("/api/sim/edges/audit"));
+  },
+  async validationEdges() {
+    return parseJson(await fetch("/api/validation/edges"));
+  },
+  async simedgeReconcile() {
+    return parseJson(await fetch("/api/simedge/对账"));
+  },
+  async simedgeDualwrite(note) {
+    return parseJson(
+      await fetch("/api/simedge/双写", {
+        method: "POST",
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ note: note || "" }),
+      })
+    );
+  },
+  async simedgeCutover(refId, note) {
+    return parseJson(
+      await fetch("/api/simedge/切流", {
+        method: "POST",
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ ref_id: refId || 0, note: note || "" }),
+      })
+    );
+  },
   async simOrder(payload) {
     const res = await fetch("/api/sim/order", {
       method: "POST",

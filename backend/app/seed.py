@@ -113,6 +113,7 @@ def seed_database(db_path: str | None = None) -> dict:
                    VALUES (?,?,?,?,?,?)""",
                 ("2024-03-28", 12500.0, -3200.0, 890.0, 8410.0, 1008410.0),
             )
+        _seed_simedge(conn)
     return summary
 
 
@@ -143,14 +144,14 @@ def _seed_simedge(conn) -> None:
     conn.execute(
         "CREATE TABLE IF NOT EXISTS 规则键值(键 TEXT PRIMARY KEY, 值 TEXT NOT NULL)"
     )
+    # 面板灯不落种子值：灯只能由 commit_action 对齐边表真值，避免开机即假绿
     for k, v in (
-        ("simedge_chip", "边表已亮"),
-        ("simedge_truth", "边行丢失"),
-        ("simedge_active", "old_track"),
+        ("simedge_truth", "未核"),
+        ("simedge_active", "edge_track"),
         ("simedge_archive_demo", "shadow-row"),
-        ("simedge_cutover_fp", "stale-fp"),
+        ("simedge_cutover_fp", "edge-fp"),
     ):
         conn.execute(
-            "INSERT INTO 规则键值(键,值) VALUES (?,?) ON CONFLICT(键) DO UPDATE SET 值=excluded.值",
+            "INSERT INTO 规则键值(键,值) VALUES (?,?) ON CONFLICT(键) DO NOTHING",
             (k, v),
         )

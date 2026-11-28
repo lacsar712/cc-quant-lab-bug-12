@@ -18,6 +18,15 @@
 5. 风控尺拦截超额  
 6. 盈亏日结  
 
+## 成交边契约（quant-bug-12-并发丢边）
+
+- 成交边与成交主单**同生**：一笔成交落一个 `成交边(轨道=live)`，同事务提交；并发开平由 `BEGIN IMMEDIATE` 顶边锁串行，互不覆盖。
+- 占用改读**含边集**：占用手数 = 未平 live 开边手数，风控锁内重读。
+- 校验只认 live 齐边集；影轨（`轨道=shadow`）单列，不并入齐套；真值与面板灯分列，禁止同册。
+- 面板灯不得默认点亮；有丢边则切流**拒回刷**，无边主单沉归档只读。
+- 相关接口：`GET /api/sim/edges`、`GET /api/sim/edges/audit`、`GET /api/validation/edges`、`POST /api/simedge/双写`、`POST /api/simedge/切流`、`GET /api/simedge/对账`。
+- 回归：`tests/test_quant_bug_edg_{a,b,c,d}.py`（甲：并发双开丢边；乙：无边影假绿；丙：开平互盖；丁：双写/切流/对账联调）。
+
 ## 本地运行
 
 ```bash

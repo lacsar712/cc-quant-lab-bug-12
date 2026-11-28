@@ -7,18 +7,21 @@ from app.db import rows_to_list
 
 def lab_overview(conn) -> dict:
     counts = {}
-    for table in ("品种", "策略", "回测批次", "仿真成交", "风控告警", "盈亏日结"):
+    for table in ("品种", "策略", "回测批次", "仿真成交", "成交边", "风控告警", "盈亏日结"):
         counts[table] = conn.execute(f"SELECT COUNT(*) c FROM {table}").fetchone()["c"]
     open_alerts = conn.execute(
         "SELECT COUNT(*) c FROM 风控告警 WHERE 已处置=0"
     ).fetchone()["c"]
+    from services import 仿真 as sim_svc
+    audit = sim_svc.edge_audit(conn)
     return {
         "lab": Config.LAB_NAME,
         "product": Config.PRODUCT,
         "offline": True,
         "counts": counts,
         "open_alerts": open_alerts,
-        "simedge_chip": "假绿",
+        "simedge_chip": "齐边" if audit["齐套"] else "丢边",
+        "simedge_audit": audit,
         "main_chain": [
             "装载品种与K线样本",
             "登记策略参数匣",

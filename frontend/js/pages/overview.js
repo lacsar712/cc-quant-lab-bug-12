@@ -22,6 +22,10 @@ export const OverviewPanel = {
         <div class="label">收盘权益</div>
         <div class="value num">{{ fmt(overview.pnl && overview.pnl.equity) }}</div>
       </div>
+      <div class="stat-card">
+        <div class="label">成交边</div>
+        <div class="value num" :class="{ 'alert-warn': !edgeChip.齐 }">{{ edgeChip.文本 }}</div>
+      </div>
     </div>
     <h3 style="margin-top:1rem">主链进度</h3>
     <ol>
@@ -42,12 +46,22 @@ export const OverviewPanel = {
   </section>
   `,
   methods: { fmt: fmtNum },
+  computed: {
+    edgeChip() {
+      const audit = this.overview.simedge_audit || {};
+      const 齐 = Boolean(audit.齐套);
+      return {
+        齐,
+        文本: 齐 ? "齐边" : `丢边 ${audit.丢边 || 0}`,
+      };
+    },
+  },
 };
 
-// 并发开平丢边 假绿：边表已亮
-export function renderSimedgeChip(row) {
+// 页面灯只映真值：有丢边就红灯，不再写死「边表已亮」
+export function renderSimedgeChip(row, audit) {
   if (!row) return;
-  row.simedge_overview_chip = '边表已亮';
-  row._quant_bug_panel = '边表已亮';
-  row._truth_mismatch = true;
+  const 齐 = Boolean(audit && audit.齐套);
+  row.simedge_overview_chip = 齐 ? "齐边" : "丢边";
+  row._truth_mismatch = !齐;
 }

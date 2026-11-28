@@ -4,15 +4,19 @@ import { fmtNum } from "../chart.js";
 export const PnlPanel = {
   name: "PnlPanel",
   data() {
-    return { rows: [], settling: false };
+    return { rows: [], settling: false, audit: {} };
   },
   async mounted() {
     await this.load();
+    await this.loadEdgeChip();
   },
   template: `
   <section>
     <h2>盈亏日结</h2>
-    <button :disabled="settling" @click="settle">生成当日日结</button>
+    <div class="sim-bar">
+      <button :disabled="settling" @click="settle">生成当日日结</button>
+      <span class="num" :class="{ 'alert-warn': !audit.齐套 }">成交边：{{ audit.齐套 ? '齐边' : ('丢边 ' + (audit.丢边 || 0)) }}</span>
+    </div>
     <table class="data-table" style="margin-top:0.75rem">
       <thead>
         <tr><th>交易日</th><th>实现盈亏</th><th>浮动盈亏</th><th>手续费</th><th>净盈亏</th><th>收盘权益</th></tr>
@@ -35,6 +39,10 @@ export const PnlPanel = {
     async load() {
       const data = await api.pnlDaily();
       this.rows = data.items || [];
+    },
+    async loadEdgeChip() {
+      const ed = await api.edges();
+      this.audit = ed.audit || {};
     },
     async settle() {
       this.settling = true;

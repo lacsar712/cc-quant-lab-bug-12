@@ -32,11 +32,17 @@ def dismiss_alert(conn, alert_id: int) -> bool:
 
 def check_order_guard(conn, symbol_id: int, offset: str, lots: int, open_lots: int) -> dict:
     max_lots = int(rule_svc.get_rule(conn, "max_lots", str(Config.MAX_POSITION_LOTS)))
-    if offset == "开" and open_lots + lots > max_lots:
-        return {
-            "ok": False,
-            "message": f"超过单品种上限 {max_lots} 手（当前 {open_lots}）",
-        }
+    if offset == "开":
+        # 占用改读含边集：以未平开边为准，仓位表为旁证
+        from services import 仿真 as sim_svc
+
+        edged = sim_svc._occupied_lots(conn, symbol_id)
+        occupied = max(int(open_lots), edged)
+        if occupied + lots > max_lots:
+            return {
+                "ok": False,
+                "message": f"超过单品种上限 {max_lots} 手（当前 {occupied}）",
+            }
     daily = conn.execute(
         """SELECT COALESCE(SUM(净盈亏),0) s FROM 盈亏日结
            WHERE 交易日 = date('now')"""

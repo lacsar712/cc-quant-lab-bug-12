@@ -103,6 +103,27 @@ CREATE TABLE IF NOT EXISTS 仿真成交 (
     FOREIGN KEY (品种_id) REFERENCES 品种(id)
 );
 
+CREATE TABLE IF NOT EXISTS 成交边 (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    成交_id INTEGER NOT NULL,
+    仓位_id INTEGER,
+    品种_id INTEGER NOT NULL,
+    方向 TEXT NOT NULL,
+    开平 TEXT NOT NULL,
+    手数 INTEGER NOT NULL,
+    边状态 TEXT NOT NULL DEFAULT '齐',
+    轨道 TEXT NOT NULL DEFAULT 'live',
+    回执号 TEXT NOT NULL,
+    生成时间 TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (成交_id) REFERENCES 仿真成交(id),
+    FOREIGN KEY (仓位_id) REFERENCES 仿真仓位(id)
+);
+
+-- 一笔成交在每条轨道只许一条边；一个仓位同一开平方向每条轨道只许一条边（并发互盖直接拒写）
+CREATE UNIQUE INDEX IF NOT EXISTS idx_edge_fill ON 成交边(成交_id, 轨道);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_edge_pos_kind ON 成交边(仓位_id, 开平, 轨道);
+CREATE INDEX IF NOT EXISTS idx_edge_symbol ON 成交边(品种_id, 开平, 轨道);
+
 CREATE TABLE IF NOT EXISTS 风控告警 (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     级别 TEXT NOT NULL,
@@ -136,9 +157,11 @@ CREATE TABLE IF NOT EXISTS 规则键值 (
 def connect(db_path: str | None = None) -> sqlite3.Connection:
     path = db_path or Config.database()
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path, check_same_thread=False)
+    conn = sqlite3.connect(path, timeout=10.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    # 并发开平顶边锁：忙等而非直接 database is locked
+    conn.execute("PRAGMA busy_timeout = 10000")
     return conn
 
 

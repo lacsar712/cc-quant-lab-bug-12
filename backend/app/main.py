@@ -390,6 +390,34 @@ async def api_fixtures():
     return jsonify({"items": fix_svc.list_fixtures(), "catalog": fix_svc.symbol_catalog_fixture()})
 
 
+@app.get("/api/sim/edges")
+async def api_edges():
+    gate = _auth_json()
+    if gate:
+        return gate
+    with get_db() as conn:
+        rows = conn.execute(
+            """SELECT e.id, e.成交_id, e.仓位_id, e.品种_id, e.方向, e.开平, e.手数,
+                      e.边状态, e.轨道, e.回执号, e.生成时间, s.代码
+               FROM 成交边 e
+               LEFT JOIN 品种 s ON s.id = e.品种_id
+               ORDER BY e.id DESC LIMIT 200"""
+        ).fetchall()
+        items = [{k: r[k] for k in r.keys()} for r in rows]
+        audit = sim_svc.edge_audit(conn)
+        occupancy = sim_svc.occupancy_by_symbol(conn)
+    return jsonify({"items": items, "audit": audit, "occupancy": occupancy})
+
+
+@app.get("/api/sim/edges/audit")
+async def api_edges_audit():
+    gate = _auth_json()
+    if gate:
+        return gate
+    from services import simedge_audit as audit_svc
+    return jsonify(audit_svc.audit_summary())
+
+
 @app.get("/api/simedge/看板")
 async def api_simedge_board():
     from services import simedge as _m
@@ -401,3 +429,40 @@ async def api_simedge_action():
     from services import simedge as _m
     body = await request.get_json(force=True, silent=True) or {}
     return jsonify(_m.commit_action(body))
+
+
+@app.get("/api/validation/edges")
+async def api_validation_edges():
+    gate = _auth_json()
+    if gate:
+        return gate
+    return jsonify(val_svc._simedge_齐套())
+
+
+@app.post("/api/simedge/双写")
+async def api_simedge_dualwrite():
+    gate = _auth_json()
+    if gate:
+        return gate
+    body = await request.get_json(force=True, silent=True) or {}
+    from services import simedge_dualwrite as dual
+    return jsonify(dual.apply_dualwrite(body.get("note", "")))
+
+
+@app.post("/api/simedge/切流")
+async def api_simedge_cutover():
+    gate = _auth_json()
+    if gate:
+        return gate
+    body = await request.get_json(force=True, silent=True) or {}
+    from services import simedge_cutover as cut
+    return jsonify(cut.append_cutover(int(body.get("ref_id", 0)), body.get("note", "")))
+
+
+@app.get("/api/simedge/对账")
+async def api_simedge_reconcile():
+    gate = _auth_json()
+    if gate:
+        return gate
+    from services import simedge_audit as audit_svc
+    return jsonify(audit_svc.audit_summary())

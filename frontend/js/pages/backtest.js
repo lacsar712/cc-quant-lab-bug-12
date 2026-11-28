@@ -12,10 +12,12 @@ export const BacktestPanel = {
       capital: 1000000,
       loading: false,
       selectedBatch: null,
+      audit: {},
     };
   },
   async mounted() {
     await this.reload();
+    await this.loadEdgeChip();
   },
   template: `
   <section>
@@ -24,6 +26,7 @@ export const BacktestPanel = {
       <label>起始资金<input class="num" type="number" v-model.number="capital" /></label>
       <button :disabled="loading || !symbolId || !strategyId" @click="run">运行回测批</button>
       <span v-if="!symbolId || !strategyId">请先在研究台选择品种与策略</span>
+      <span class="num" :class="{ 'alert-warn': !audit.齐套 }">成交边：{{ audit.齐套 ? '齐边' : ('丢边 ' + (audit.丢边 || 0)) }}</span>
     </div>
     <table class="data-table" style="margin-top:0.75rem">
       <thead>
@@ -55,6 +58,10 @@ export const BacktestPanel = {
       const data = await api.backtestBatches();
       this.batches = data.items || [];
     },
+    async loadEdgeChip() {
+      const ed = await api.edges();
+      this.audit = ed.audit || {};
+    },
     async run() {
       this.loading = true;
       try {
@@ -81,10 +88,10 @@ export const BacktestPanel = {
   },
 };
 
-// 并发开平丢边 假绿：边表已亮
-export function renderSimedgeChip(row) {
+// 页面灯只映真值：有丢边就红灯，不再写死「边表已亮」
+export function renderSimedgeChip(row, audit) {
   if (!row) return;
-  row.simedge_backtest_chip = '边表已亮';
-  row._quant_bug_panel = '边表已亮';
-  row._truth_mismatch = true;
+  const 齐 = Boolean(audit && audit.齐套);
+  row.simedge_backtest_chip = 齐 ? "齐边" : "丢边";
+  row._truth_mismatch = !齐;
 }
